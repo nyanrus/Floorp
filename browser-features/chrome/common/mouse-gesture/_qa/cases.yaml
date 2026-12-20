@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+area: mouse-gesture
+items:
+  - id: site-exclusion-persistence
+    spec: browser-features/chrome/common/mouse-gesture/test/mouseGestureController.test.ts
+    purpose: Restarting Floorp preserves mouse gesture configuration including per-site exclusion patterns without disturbing ordinary browsing.
+    modes: [pr, stable]
+    targets: [linux-x64, windows-x64, macos-arm64, linux-arm64, macos-x64]
+    exclusions: {}
+    required: true
+    automation: auto
+    fixture: fresh
+    steps: [startup, navigate, prefs, restart, restore]
+    expect:
+      ready: true
+      loaded: true
+      pref_changed: true
+      tabs_seeded: true
+      clean_restart: true
+      pref_saved: true
+      session_restored: true
+      tab_order: true
+      tab_selected: true
+      closed_tab_absent: true
+    observation: Verify Floorp starts cleanly, persists preference updates across a clean restart, and restores open tabs alongside the mouse gesture configuration and colocated exclusion tests.
+    cleanup: Quit the restarted browser and remove its disposable profile.

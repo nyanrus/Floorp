@@ -232,6 +232,7 @@ export const zMouseGestureConfig = t.type({
   actions: t.array(zGestureAction),
   rockerActions: zRockerActions,
   wheelActions: zWheelActions,
+  excludePatterns: t.array(t.string),
 });
 
 export type GestureAction = t.TypeOf<typeof zGestureAction>;

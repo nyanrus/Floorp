@@ -134,6 +134,22 @@ export const useMouseGestureConfig = () => {
       },
     }));
 
+  const addExcludePattern = (pattern: string) =>
+    updateConfig((current) => {
+      const trimmed = pattern.trim();
+      if (!trimmed || current.excludePatterns.includes(trimmed)) {
+        return { excludePatterns: current.excludePatterns };
+      }
+      return {
+        excludePatterns: [...current.excludePatterns, trimmed],
+      };
+    });
+
+  const removeExcludePattern = (pattern: string) =>
+    updateConfig((current) => ({
+      excludePatterns: current.excludePatterns.filter((p) => p !== pattern),
+    }));
+
   return {
     config,
     loading,
@@ -146,6 +162,8 @@ export const useMouseGestureConfig = () => {
     deleteAction,
     updateRockerAction,
     updateWheelAction,
+    addExcludePattern,
+    removeExcludePattern,
   };
 };
 

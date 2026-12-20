@@ -811,7 +811,21 @@
         "copy": "Copy",
         "defaultName": "New Gesture",
         "emptyPatternError": "Please set a gesture pattern",
-        "duplicatePatternError": "This gesture pattern already exists"
+        "duplicatePatternError": "This gesture pattern already exists",
+        "excludedSites": {
+            "title": "Excluded Websites",
+            "description": "Disable drawn, rocker, and wheel mouse gestures on websites matching these URL patterns.",
+            "patternPlaceholder": "Enter URL pattern (e.g., tinkercad.com, *.google.com, https://www.tinkercad.com/things/*/edit)",
+            "add": "Add",
+            "remove": "Remove",
+            "noPatterns": "No excluded websites configured. Add URL patterns to pass mouse gestures through to specific sites.",
+            "examples": "Pattern Examples",
+            "exampleDomain": "Matches tinkercad.com and all of its subdomains",
+            "exampleWildcard": "Matches google.com and all of its subdomains",
+            "exampleFullUrl": "Matches specific paths using * wildcards",
+            "duplicateError": "This URL pattern is already in the exclusion list.",
+            "wildcardOnlyError": "A bare wildcard (*) is not allowed. Turn off mouse gestures globally instead."
+        }
     },
     "contextMenu": {
         "description": "Reorder or hide browser context-menu items. Menus supplied by websites are not changed.",

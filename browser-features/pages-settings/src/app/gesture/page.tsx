@@ -7,6 +7,7 @@ import styles from "@/components/common/settings-sections.module.css";
 import { useTranslation } from "react-i18next";
 import { useMouseGestureConfig } from "./dataManager.ts";
 import { GeneralSettings } from "./components/Preferences.tsx";
+import { ExcludedSites } from "./components/ExcludedSites.tsx";
 import { ActionsSettings } from "./components/ActionsSettings.tsx";
 
 export default function Page() {
@@ -23,6 +24,8 @@ export default function Page() {
     deleteAction,
     updateRockerAction,
     updateWheelAction,
+    addExcludePattern,
+    removeExcludePattern,
   } = useMouseGestureConfig();
 
   if (loading) {
@@ -64,6 +67,12 @@ export default function Page() {
           updateConfig={updateConfig}
           updateRockerAction={updateRockerAction}
           updateWheelAction={updateWheelAction}
+        />
+
+        <ExcludedSites
+          config={config}
+          addExcludePattern={addExcludePattern}
+          removeExcludePattern={removeExcludePattern}
         />
 
         <ActionsSettings

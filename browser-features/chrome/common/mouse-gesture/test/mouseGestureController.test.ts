@@ -47,6 +47,7 @@ interface TestConfigOptions {
   actions?: MouseGestureConfig["actions"];
   rockerActions?: MouseGestureConfig["rockerActions"];
   wheelActions?: MouseGestureConfig["wheelActions"];
+  excludePatterns?: string[];
 }
 
 function attachTimerShim<T extends EventTarget>(
@@ -183,6 +184,7 @@ function createTestConfig(options: TestConfigOptions): MouseGestureConfig {
     wheelActions: {
       ...(options.wheelActions ?? defaultConfig.wheelActions),
     },
+    excludePatterns: [...(options.excludePatterns ?? [])],
   };
 }
 
@@ -2529,6 +2531,224 @@ async function testSubthresholdJitterDoesNotActivate(): Promise<void> {
   });
 }
 
+function setWindowSelectedUrl(win: Window, spec: string): void {
+  const browserWindow = win as Window & {
+    gBrowser?: {
+      selectedBrowser?: { currentURI?: { spec: string } };
+    };
+  };
+  browserWindow.gBrowser = {
+    selectedBrowser: {
+      currentURI: { spec },
+    },
+  };
+}
+
+async function testExcludedSitePassesThroughDrawnRockerAndWheelGestures(): Promise<
+  void
+> {
+  await withTrackedActions(async (counts) => {
+    await withController(
+      {
+        excludePatterns: [
+          "https://www.tinkercad.com/things/*/edit",
+          "chess.com",
+        ],
+      },
+      ({ win }) => {
+        setWindowSelectedUrl(
+          win,
+          "https://www.tinkercad.com/things/abc123/edit",
+        );
+
+        // Drawn gesture on excluded URL must pass through untouched
+        const drawnDown = dispatchMouse(win, "mousedown", 2, 0, 0, 2);
+        dispatchDrag(win, 200, 0);
+        const drawnUp = dispatchMouse(win, "mouseup", 2, 200, 0, 0);
+        const drawnContext = dispatchMouse(win, "contextmenu", 2, 200, 0, 0);
+
+        assertEquals(drawnDown.defaultPrevented, false, "excluded drawn mousedown passes");
+        assertEquals(drawnUp.defaultPrevented, false, "excluded drawn mouseup passes");
+        assertEquals(drawnContext.defaultPrevented, false, "excluded contextmenu passes");
+        assertEquals(counts[DRAWN_RIGHT_ACTION], 0, "excluded drawn action must not run");
+
+        // Wheel gesture on excluded URL must pass through untouched
+        dispatchMouse(win, "mousedown", 2, 0, 0, 2);
+        const excludedWheel = dispatchWheel(win, 120, 2);
+        const excludedWheelUp = dispatchMouse(win, "mouseup", 2, 0, 0, 0);
+
+        assertEquals(excludedWheel.defaultPrevented, false, "excluded wheel passes");
+        assertEquals(excludedWheelUp.defaultPrevented, false, "excluded wheel mouseup passes");
+        assertEquals(counts[NEXT_TAB_ACTION], 0, "excluded wheel action must not run");
+
+        // Rocker gestures (rightLeft & leftRight) on excluded domain must pass through
+        setWindowSelectedUrl(win, "https://www.chess.com/play/online");
+        dispatchMouse(win, "mousedown", 2, 0, 0, 2);
+        const rightLeftClick = dispatchMouse(win, "mousedown", 0, 0, 0, 3);
+        dispatchMouse(win, "mouseup", 0, 0, 0, 2);
+        dispatchMouse(win, "mouseup", 2, 0, 0, 0);
+
+        dispatchMouse(win, "mousedown", 0, 0, 0, 1);
+        const leftRightClick = dispatchMouse(win, "mousedown", 2, 0, 0, 3);
+        dispatchMouse(win, "mouseup", 2, 0, 0, 1);
+        dispatchMouse(win, "mouseup", 0, 0, 0, 0);
+
+        assertEquals(rightLeftClick.defaultPrevented, false, "excluded rightLeft passes");
+        assertEquals(leftRightClick.defaultPrevented, false, "excluded leftRight passes");
+        assertEquals(counts[ROCKER_RIGHT_LEFT_ACTION], 0, "excluded rightLeft must not run");
+        assertEquals(counts[DRAWN_RIGHT_ACTION], 0, "excluded leftRight must not run");
+
+        // Navigating to a non-excluded site restores gestures immediately
+        setWindowSelectedUrl(win, "https://www.tinkercad.com/dashboard");
+        dispatchMouse(win, "mousedown", 2, 0, 0, 2);
+        dispatchDrag(win, 200, 0);
+        const allowedUp = dispatchMouse(win, "mouseup", 2, 200, 0, 0);
+
+        assertEquals(allowedUp.defaultPrevented, true, "non-excluded drawn mouseup consumed");
+        assertEquals(counts[DRAWN_RIGHT_ACTION], 1, "non-excluded drawn action runs");
+      },
+    );
+  });
+}
+
+async function testSplitViewTargetBrowserUrlTakesPrecedence(): Promise<void> {
+  await withTrackedActions(async (counts) => {
+    await withControllerAndContent(
+      {
+        excludePatterns: ["tinkercad.com"],
+      },
+      ({ win, contentEl }) => {
+        // Selected browser is non-excluded, but the clicked split-view pane
+        // exposes an excluded currentURI on event.target.
+        setWindowSelectedUrl(win, "https://example.org/");
+        (
+          contentEl as HTMLElement & {
+            currentURI?: { spec: string };
+          }
+        ).currentURI = {
+          spec: "https://www.tinkercad.com/things/99/edit",
+        };
+
+        dispatchMouseFrom(contentEl, "mousedown", 2, 0, 0, 2);
+        for (let i = 1; i <= 16; i++) {
+          dispatchMouseFrom(contentEl, "mousemove", 0, (200 * i) / 16, 0, 2);
+        }
+        const excludedPaneUp = dispatchMouseFrom(
+          contentEl,
+          "mouseup",
+          2,
+          200,
+          0,
+          0,
+        );
+
+        assertEquals(
+          excludedPaneUp.defaultPrevented,
+          false,
+          "excluded split pane must pass gestures through even when selectedBrowser differs",
+        );
+        assertEquals(
+          counts[DRAWN_RIGHT_ACTION],
+          0,
+          "excluded split pane must not execute drawn gesture",
+        );
+
+        // Switching the pane URI to a non-excluded site re-enables gestures.
+        (
+          contentEl as HTMLElement & {
+            currentURI?: { spec: string };
+          }
+        ).currentURI = {
+          spec: "https://example.org/docs",
+        };
+
+        dispatchMouseFrom(contentEl, "mousedown", 2, 0, 0, 2);
+        for (let i = 1; i <= 16; i++) {
+          dispatchMouseFrom(contentEl, "mousemove", 0, (200 * i) / 16, 0, 2);
+        }
+        const allowedPaneUp = dispatchMouseFrom(
+          contentEl,
+          "mouseup",
+          2,
+          200,
+          0,
+          0,
+        );
+
+        assertEquals(
+          allowedPaneUp.defaultPrevented,
+          true,
+          "non-excluded split pane consumes recognized gesture",
+        );
+        assertEquals(
+          counts[DRAWN_RIGHT_ACTION],
+          1,
+          "non-excluded split pane executes drawn gesture",
+        );
+      },
+    );
+  });
+}
+
+async function testWheelTabCyclingAcrossExcludedTabDoesNotTrapUser(): Promise<
+  void
+> {
+  await withTrackedActions(async (counts) => {
+    await withController(
+      {
+        excludePatterns: ["tinkercad.com"],
+      },
+      (harness) => {
+        const { win } = harness;
+        // Start wheel tab-cycling on a non-excluded tab
+        setWindowSelectedUrl(win, "https://example.org/");
+        dispatchMouse(win, "mousedown", 2, 0, 0, 2);
+        const firstWheel = dispatchWheel(win, 120, 2);
+        assertEquals(firstWheel.defaultPrevented, true, "first wheel consumes");
+        assertEquals(counts[NEXT_TAB_ACTION], 1, "first wheel switches tab");
+
+        // Tab switch landed on an excluded site while right button is still held
+        setWindowSelectedUrl(win, "https://www.tinkercad.com/things/1/edit");
+        const secondWheel = dispatchWheel(win, 120, 2);
+        const releaseUp = dispatchMouse(win, "mouseup", 2, 0, 0, 0);
+        harness.runAllTimers();
+
+        assertEquals(
+          secondWheel.defaultPrevented,
+          true,
+          "active wheel cycle continues cleanly past excluded tab",
+        );
+        assertEquals(
+          counts[NEXT_TAB_ACTION],
+          2,
+          "second wheel switches past excluded tab instead of trapping user",
+        );
+        assertEquals(
+          releaseUp.defaultPrevented,
+          true,
+          "releasing the held right button finishes wheel cycle cleanly",
+        );
+
+        // Once released, a fresh wheel gesture started on the excluded site is ignored
+        dispatchMouse(win, "mousedown", 2, 0, 0, 2);
+        const freshWheelOnExcluded = dispatchWheel(win, 120, 2);
+        dispatchMouse(win, "mouseup", 2, 0, 0, 0);
+
+        assertEquals(
+          freshWheelOnExcluded.defaultPrevented,
+          false,
+          "fresh wheel cycle on excluded tab passes through",
+        );
+        assertEquals(
+          counts[NEXT_TAB_ACTION],
+          2,
+          "fresh wheel cycle on excluded tab does not execute",
+        );
+      },
+    );
+  });
+}
+
 const tests: TestCase[] = [
   {
     name: "returning gestures stay activated at their starting point",
@@ -2699,6 +2919,18 @@ const tests: TestCase[] = [
   {
     name: "rightLeft rocker suppresses the left mouseup",
     fn: testRightLeftRockerSuppressesLeftMouseUp,
+  },
+  {
+    name: "excluded site passes through drawn, rocker, and wheel gestures",
+    fn: testExcludedSitePassesThroughDrawnRockerAndWheelGestures,
+  },
+  {
+    name: "split-view target browser currentURI takes precedence over selectedBrowser",
+    fn: testSplitViewTargetBrowserUrlTakesPrecedence,
+  },
+  {
+    name: "active wheel tab-cycling across an excluded tab does not trap the user",
+    fn: testWheelTabCyclingAcrossExcludedTabDoesNotTrapUser,
   },
 ];
 
