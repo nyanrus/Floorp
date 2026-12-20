@@ -394,6 +394,77 @@ function testDeepNormalization(): void {
     "gecko-zoom-in",
     "repeat-safe wheel action is preserved",
   );
+  assertEquals(
+    normalized.excludePatterns.length,
+    0,
+    "missing excludePatterns receives empty default",
+  );
+}
+
+async function testExcludePatternsNormalizationAndQueuedUpdates(): Promise<void> {
+  const persisted: Array<Record<string, unknown>> = [];
+  const normalized = normalizeMouseGestureConfig(
+    {
+      excludePatterns: [
+        "  tinkercad.com  ",
+        "",
+        "*",
+        "tinkercad.com",
+        "*.google.com",
+      ],
+    },
+    true,
+  );
+  assertEquals(
+    normalized.excludePatterns.length,
+    2,
+    "normalization trims, deduplicates, and drops invalid exclusions",
+  );
+  assertEquals(normalized.excludePatterns[0], "tinkercad.com", "first pattern kept");
+  assertEquals(normalized.excludePatterns[1], "*.google.com", "second pattern kept");
+
+  const persistence = createGestureConfigPersistence(
+    createDefaultMouseGestureConfig(true),
+    {
+      writeEnabled: () => Promise.resolve(),
+      writeConfig: (serialized) => {
+        persisted.push(JSON.parse(serialized));
+        return Promise.resolve();
+      },
+    },
+  );
+
+  const addFirst = persistence.updateConfig((current) => ({
+    excludePatterns: [...current.excludePatterns, "chess.com"],
+  }));
+  const addSecond = persistence.updateConfig((current) => ({
+    excludePatterns: [
+      ...current.excludePatterns,
+      "https://www.tinkercad.com/things/*/edit",
+    ],
+  }));
+
+  const results = await Promise.all([addFirst, addSecond]);
+  assert(
+    results.every((result) => result),
+    "both queued excludePattern updates succeed",
+  );
+  assertEquals(persisted.length, 2, "both updates persist in order");
+  assertEquals(
+    persistence.getSnapshot().config.excludePatterns.length,
+    2,
+    "both patterns commit without clobbering",
+  );
+  assertEquals(
+    persistence.getSnapshot().config.excludePatterns[0],
+    "chess.com",
+    "first queued pattern preserved",
+  );
+  assertEquals(
+    persistence.getSnapshot().config.excludePatterns[1],
+    "https://www.tinkercad.com/things/*/edit",
+    "second queued pattern preserved",
+  );
 }
 
 const tests: TestCase[] = [
@@ -432,6 +503,10 @@ const tests: TestCase[] = [
   {
     name: "load normalization is deep and wheel-safe",
     fn: testDeepNormalization,
+  },
+  {
+    name: "excludePatterns normalization and queued updates",
+    fn: testExcludePatternsNormalizationAndQueuedUpdates,
   },
 ];
 

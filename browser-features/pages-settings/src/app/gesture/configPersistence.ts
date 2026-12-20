@@ -5,6 +5,10 @@ import {
   DEFAULT_WHEEL_ACTIONS,
   normalizeWheelActions,
 } from "#features-chrome/common/mouse-gesture/wheel-action-policy.ts";
+import {
+  DEFAULT_EXCLUDE_PATTERNS,
+  normalizeExcludePatterns,
+} from "#features-chrome/common/mouse-gesture/exclusion-policy.ts";
 
 export const MOUSE_GESTURE_ENABLED_PREF = "floorp.mousegesture.enabled";
 export const MOUSE_GESTURE_CONFIG_PREF = "floorp.mousegesture.config";
@@ -113,6 +117,7 @@ export function createDefaultMouseGestureConfig(
       rightLeft: "gecko-back",
     },
     wheelActions: { ...DEFAULT_WHEEL_ACTIONS },
+    excludePatterns: [...DEFAULT_EXCLUDE_PATTERNS],
   };
 }
 
@@ -173,6 +178,7 @@ export function normalizeMouseGestureConfig(
       ),
     },
     wheelActions: normalizeWheelActions(source.wheelActions),
+    excludePatterns: normalizeExcludePatterns(source.excludePatterns),
   };
 }
 

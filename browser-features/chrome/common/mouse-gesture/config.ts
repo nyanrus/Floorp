@@ -18,6 +18,10 @@ import {
   normalizeWheelActions,
   type WheelActions as PolicyWheelActions,
 } from "./wheel-action-policy.ts";
+import {
+  DEFAULT_EXCLUDE_PATTERNS,
+  normalizeExcludePatterns,
+} from "./exclusion-policy.ts";
 
 export const MOUSE_GESTURE_ENABLED_PREF = "floorp.mousegesture.enabled";
 export const MOUSE_GESTURE_CONFIG_PREF = "floorp.mousegesture.config";
@@ -80,6 +84,7 @@ const MouseGestureConfigRequired = t.type({
 
 const MouseGestureConfigOptional = t.partial({
   enabled: t.boolean,
+  excludePatterns: t.array(t.string),
 });
 
 export const MouseGestureConfigCodec = t.intersection([
@@ -122,6 +127,7 @@ const BASE_DEFAULT_CONFIG: MouseGestureConfig = {
     rightLeft: "gecko-back",
   },
   wheelActions: { ...DEFAULT_WHEEL_ACTIONS },
+  excludePatterns: [...DEFAULT_EXCLUDE_PATTERNS],
 };
 
 const normalizeConfig = (
@@ -151,6 +157,7 @@ const normalizeConfig = (
   };
 
   const wheelActions = normalizeWheelActions(config?.wheelActions);
+  const excludePatterns = normalizeExcludePatterns(config?.excludePatterns);
 
   return {
     ...BASE_DEFAULT_CONFIG,
@@ -162,6 +169,7 @@ const normalizeConfig = (
       : BASE_DEFAULT_CONFIG.actions,
     rockerActions,
     wheelActions,
+    excludePatterns,
   } as MouseGestureConfig;
 };
 

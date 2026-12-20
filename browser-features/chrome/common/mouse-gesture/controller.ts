@@ -6,6 +6,7 @@
 import { getConfig, isEnabled, patternToString } from "./config.ts";
 import { GestureDisplay } from "./components/GestureDisplay.tsx";
 import { normalizeWheelActions } from "./wheel-action-policy.ts";
+import { shouldExcludeUrl } from "./exclusion-policy.ts";
 import {
   executeGestureAction,
   getActionDisplayName,
@@ -333,9 +334,56 @@ export class MouseGestureController {
     return (event.buttons & 2) !== 0;
   }
 
+  private getEventUrl(event: Event): string | null {
+    try {
+      const target = event.target as
+        | { currentURI?: { spec?: unknown } }
+        | null
+        | undefined;
+      const targetSpec = target?.currentURI?.spec;
+      if (typeof targetSpec === "string" && targetSpec.length > 0) {
+        return targetSpec;
+      }
+
+      const win = this.targetWindow as Window & {
+        gBrowser?: {
+          selectedBrowser?: { currentURI?: { spec?: unknown } };
+        };
+      };
+      const selectedSpec = win.gBrowser?.selectedBrowser?.currentURI?.spec;
+      if (typeof selectedSpec === "string" && selectedSpec.length > 0) {
+        return selectedSpec;
+      }
+    } catch {
+      // A closing or detached browser may throw when reading currentURI.
+    }
+    return null;
+  }
+
+  private isEventSiteExcluded(event: Event): boolean {
+    const patterns = getConfig().excludePatterns ?? [];
+    if (patterns.length === 0) {
+      return false;
+    }
+    return shouldExcludeUrl(this.getEventUrl(event), patterns);
+  }
+
   private handleMouseDown = (event: MouseEvent): void => {
     if (!isEnabled()) {
       this.resetDisabledState();
+      return;
+    }
+
+    if (this.isEventSiteExcluded(event)) {
+      if (
+        this.isGestureActive ||
+        this.isWheelGestureFired ||
+        this.isRockerGestureFired ||
+        this.isContextMenuPrevented ||
+        this.isWheelGestureSuppressionActive
+      ) {
+        this.resetInteractionState();
+      }
       return;
     }
 

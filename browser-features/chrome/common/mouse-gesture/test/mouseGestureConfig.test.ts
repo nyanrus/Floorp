@@ -431,6 +431,8 @@ function testDefaultConfigHasAllBaseFields(): void {
   assert(config.actions !== undefined, "actions should exist");
   assert(config.rockerActions !== undefined, "rockerActions should exist");
   assert(config.wheelActions !== undefined, "wheelActions should exist");
+  assert(Array.isArray(config.excludePatterns), "excludePatterns should be an array");
+  assertEquals(config.excludePatterns.length, 0, "excludePatterns should default to empty");
 }
 
 // ---------------------------------------------------------------------------
@@ -947,6 +949,100 @@ function testCoreConfigNormalizesWheelActions(): void {
   }
 }
 
+function testConfigCodecValidWithExcludePatterns(): void {
+  const validConfig = {
+    rockerGesturesEnabled: true,
+    wheelGesturesEnabled: true,
+    sensitivity: 40,
+    showTrail: true,
+    showLabel: true,
+    trailColor: "#fff",
+    trailWidth: 3,
+    contextMenu: { minDistance: 5, preventionTimeout: 200 },
+    actions: [],
+    rockerActions: { leftRight: "gecko-forward", rightLeft: "gecko-back" },
+    wheelActions: {
+      scrollUp: "gecko-show-previous-tab",
+      scrollDown: "gecko-show-next-tab",
+    },
+    excludePatterns: [
+      "tinkercad.com",
+      "https://www.tinkercad.com/things/*/edit",
+    ],
+  };
+  const result = MouseGestureConfigCodec.decode(validConfig);
+  assert(
+    result._tag === "Right",
+    "config with valid excludePatterns should pass validation",
+  );
+}
+
+function testConfigCodecInvalidExcludePatternsType(): void {
+  const invalidConfig = {
+    rockerGesturesEnabled: true,
+    wheelGesturesEnabled: true,
+    sensitivity: 40,
+    showTrail: true,
+    showLabel: true,
+    trailColor: "#fff",
+    trailWidth: 3,
+    contextMenu: { minDistance: 5, preventionTimeout: 200 },
+    actions: [],
+    rockerActions: { leftRight: "gecko-forward", rightLeft: "gecko-back" },
+    wheelActions: {
+      scrollUp: "gecko-show-previous-tab",
+      scrollDown: "gecko-show-next-tab",
+    },
+    excludePatterns: [42],
+  };
+  const result = MouseGestureConfigCodec.decode(invalidConfig);
+  assert(
+    result._tag === "Left",
+    "non-string excludePatterns entry should fail validation",
+  );
+}
+
+function testCoreConfigNormalizesExcludePatterns(): void {
+  const previousConfig = getConfig();
+  const hadConfigPref = Services.prefs.prefHasUserValue(
+    MOUSE_GESTURE_CONFIG_PREF,
+  );
+  const previousConfigPref = hadConfigPref
+    ? Services.prefs.getStringPref(MOUSE_GESTURE_CONFIG_PREF)
+    : null;
+
+  try {
+    setConfig({
+      ...previousConfig,
+      excludePatterns: [
+        "  chess.com  ",
+        "",
+        "*",
+        "chess.com",
+        "https://www.tinkercad.com/things/*/edit",
+      ],
+    });
+    const normalized = getConfig().excludePatterns ?? [];
+    assertEquals(normalized.length, 2, "core config filters invalid/duplicate exclusions");
+    assertEquals(normalized[0], "chess.com", "first trimmed pattern preserved");
+    assertEquals(
+      normalized[1],
+      "https://www.tinkercad.com/things/*/edit",
+      "second wildcard pattern preserved",
+    );
+  } finally {
+    setConfig(previousConfig);
+    if (previousConfigPref !== null) {
+      Services.prefs.setStringPref(
+        MOUSE_GESTURE_CONFIG_PREF,
+        previousConfigPref,
+      );
+    } else {
+      Services.prefs.clearUserPref(MOUSE_GESTURE_CONFIG_PREF);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Pref constants tests
 // ---------------------------------------------------------------------------
@@ -1221,6 +1317,18 @@ const tests: TestCase[] = [
   {
     name: "core config normalizes wheel actions",
     fn: testCoreConfigNormalizesWheelActions,
+  },
+  {
+    name: "ConfigCodec valid with excludePatterns",
+    fn: testConfigCodecValidWithExcludePatterns,
+  },
+  {
+    name: "ConfigCodec invalid excludePatterns type",
+    fn: testConfigCodecInvalidExcludePatternsType,
+  },
+  {
+    name: "core config normalizes excludePatterns",
+    fn: testCoreConfigNormalizesExcludePatterns,
   },
   // pref constants
   { name: "pref constants", fn: testPrefConstants },
